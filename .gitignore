@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules
+dist
+
+# Firefox dev profile used by `npm run dev`: contains your WhatsApp Web login.
+.dev-profile/
+
+# web-ext and misc
+web-ext-artifacts/
+.env
+.env.*
+.DS_Store
+*.log
+
+# Left over from the pre-0.4 layout
+extension/
+_to_delete/

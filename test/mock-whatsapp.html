@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- Mirrors the structure seen with scripts/diagnose.js on 2026-12-03. -->
+<html>
+<body>
+  <div id="app">
+    <div id="main">
+      <header data-testid="conversation-header">
+        <div data-testid="conversation-info-header">
+          <button data-testid="conversation-info-header-button" aria-label="Informazioni sul gruppo"></button>
+          <div data-testid="conversation-info-header-content">
+            <div><div><div data-testid="conversation-info-header-chat-title-name">
+              <span data-testid="conversation-info-header-chat-title" dir="auto">Vrienden NL</span>
+            </div></div></div>
+            <div data-testid="chat-subtitle"><span data-testid="selectable-text" class="selectable-text copyable-text" title="Jan, Piet, Tu">Jan, Piet, Tu</span></div>
+          </div>
+        </div>
+        <div>
+          <div>
+            <button aria-label="Videochiamata di gruppo" class="html-button">V</button>
+            <div></div>
+          </div>
+          <div><span class="html-span"><div><button aria-label="Cerca" class="html-button">S</button></div></span></div>
+          <div><div><span class="html-span"><button aria-label="Menu" class="html-button">M</button></span></div></div>
+        </div>
+      </header>
+      <div data-testid="conversation-panel-messages">
+        <!-- 1: incoming, first of run (tail-in) -->
+        <div data-id="3EB0AAA1" data-testid="conv-msg-3EB0AAA1"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <span data-testid="tail-in" data-icon="tail-in"></span>
+          <div><span data-testid="author" role="button" dir="auto">Jan</span>
+            <div class="copyable-text" data-pre-plain-text="[10:00, 03/12/2026] Jan: ">
+              <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Goedemorgen allemaal <img data-testid="selectable-text" class="b22 emoji wa selectable-text copyable-text" alt="😀"></span></span>
+                <span><span><span>10:00</span></span></span></div>
+            </div>
+            <div data-testid="msg-meta"><span dir="auto"><span>10:00</span></span></div>
+          </div>
+        </div></div></div></div></div>
+        <!-- 2: incoming continuation (no tail) with a line break -->
+        <div data-id="3EB0AAA2" data-testid="conv-msg-3EB0AAA2"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <div><div class="copyable-text" data-pre-plain-text="[10:01, 03/12/2026] Jan: ">
+            <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Hoe gaat het?<br>Tot straks</span></span></div>
+          </div><div data-testid="msg-meta"><span dir="auto"><span>10:01</span></span></div></div>
+        </div></div></div></div></div>
+        <!-- 3: outgoing, first of run -->
+        <div data-id="3EB0BBB1" data-testid="conv-msg-3EB0BBB1"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <span data-testid="tail-out" data-icon="tail-out"></span>
+          <div><div class="copyable-text" data-pre-plain-text="[10:02, 03/12/2026] Tu: ">
+            <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Ciao a tutti</span></span></div>
+          </div><div data-testid="msg-meta"><span dir="auto"><span>10:02</span></span><span data-icon="msg-dblcheck"></span></div></div>
+        </div></div></div></div></div>
+        <!-- 4: outgoing continuation (no tail, status tick only) -->
+        <div data-id="3EB0BBB2" data-testid="conv-msg-3EB0BBB2"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <div><div class="copyable-text" data-pre-plain-text="[10:03, 03/12/2026] Tu: ">
+            <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Come state</span></span></div>
+          </div><div data-testid="msg-meta"><span dir="auto"><span>10:03</span></span><span data-icon="msg-check"></span></div></div>
+        </div></div></div></div></div>
+        <!-- 5: incoming reply quoting a message -->
+        <div data-id="3EB0CCC1" data-testid="conv-msg-3EB0CCC1"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <span data-testid="tail-in" data-icon="tail-in"></span>
+          <div><span data-testid="author" role="button" dir="auto">Piet</span>
+            <div class="copyable-text" data-pre-plain-text="[10:04, 03/12/2026] Piet: ">
+              <div><div data-testid="quoted-message"><div role="button"><div dir="ltr" role="button">
+                <span data-testid="selectable-text" class="quoted-mention selectable-text copyable-text" dir="auto">Goedemorgen allemaal</span>
+              </div></div></div></div>
+              <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Goed, dank je</span></span></div>
+            </div>
+            <div data-testid="msg-meta"><span dir="auto"><span>10:04</span></span></div>
+          </div>
+        </div></div></div></div></div>
+        <!-- 6: incoming with a link and a mention -->
+        <div data-id="3EB0EEE1" data-testid="conv-msg-3EB0EEE1"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <div><div class="copyable-text" data-pre-plain-text="[10:05, 03/12/2026] Piet: ">
+            <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span>Zie <a href="https://www.haarlem.nl/afval" target="_blank" rel="noopener noreferrer">https://www.haarlem.nl/afval</a> en bel <span role="button" class="mention"><span>@</span>Bakker</span> als er vragen zijn</span></span></div>
+          </div></div>
+        </div></div></div></div></div>
+        <!-- 7: incoming emoji-only -->
+        <div data-id="3EB0DDD1" data-testid="conv-msg-3EB0DDD1"><div><div><div class="focusable-list-item"><div data-testid="msg-container">
+          <div><div class="copyable-text" data-pre-plain-text="[10:05, 03/12/2026] Piet: ">
+            <div><span data-testid="selectable-text" class="selectable-text copyable-text" dir="ltr"><span><img class="b22 emoji wa" alt="👍"></span></span></div>
+          </div></div>
+        </div></div></div></div></div>
+      </div>
+      <footer><div data-testid="conversation-compose-box-input" contenteditable="true"><p><span class="selectable-text copyable-text">concept</span></p></div></footer>
+    </div>
+  </div>
+</body>
+</html>

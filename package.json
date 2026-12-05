@@ -1,0 +1,24 @@
+{
+  "name": "wa-translate",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Browser extension (Firefox and Chrome) that translates chosen WhatsApp Web chats, on-device with Bergamot or with Google Translate.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "dev": "node scripts/dev.mjs",
+    "lint": "node scripts/build.mjs firefox && web-ext lint --source-dir dist/firefox --self-hosted",
+    "package": "node scripts/package.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
+    "jsdom": "^25.0.1",
+    "web-ext": "^8.3.0"
+  },
+  "license": "MPL-2.0",
+  "engines": {
+    "node": ">=20"
+  }
+}

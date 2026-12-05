@@ -1,0 +1,109 @@
+/* Original text is hidden, not removed, so WhatsApp's own rendering stays
+   intact and turning translation off restores it instantly. */
+[data-wat-hidden] { display: none !important; }
+
+.wat-translation {
+  white-space: pre-wrap;
+  cursor: help;
+  border-bottom: 1px dotted color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* Header control: [Auto→IT][▾] */
+.wat-control {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: center;
+  margin: 0 6px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+  font: 600 11px/1 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+}
+.wat-control button {
+  font: inherit;
+  letter-spacing: 0.02em;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+.wat-toggle { padding: 6px 6px 6px 9px; }
+.wat-menu {
+  padding: 6px 7px;
+  border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent) !important;
+}
+.wat-control button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.wat-control[data-on="true"] { background: #00a884; border-color: #00a884; color: #fff; }
+.wat-control[data-state="loading"] .wat-toggle { cursor: progress; }
+.wat-control[data-state="error"] { background: #d93025; border-color: #d93025; color: #fff; }
+.wat-control.wat-floating { position: absolute; right: 180px; top: 50%; transform: translateY(-50%); z-index: 10; }
+
+/* Settings panel (fixed, under the control) */
+.wat-panel {
+  position: fixed;
+  z-index: 10000;
+  width: 300px;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #111b21;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  font: 13px/1.4 system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .wat-panel { background: #233138; color: #e9edef; }
+}
+.wat-panel-title { font-weight: 600; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wat-row { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; cursor: pointer; }
+.wat-grid {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  grid-template-rows: auto auto auto;
+  gap: 6px 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.wat-grid select { width: 100%; padding: 4px; font: inherit; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 6px; }
+.wat-grid select option { color: #111b21; background: #fff; }
+.wat-swap { grid-column: 2; justify-self: start; font: inherit; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: transparent; color: inherit; cursor: pointer; }
+.wat-swap:disabled { opacity: 0.4; cursor: default; }
+.wat-note { font-size: 11.5px; opacity: 0.75; margin-top: 6px; }
+
+/* Progress: spinner while a model loads or messages translate, a bar while a
+   model downloads. */
+.wat-control { position: relative; }
+.wat-control[data-phase="loading"] .wat-toggle::before,
+.wat-control[data-phase="translating"] .wat-toggle::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: wat-spin 0.8s linear infinite;
+}
+.wat-control[data-phase="translating"] .wat-toggle::before { opacity: 0.6; }
+.wat-control[data-phase="downloading"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--wat-progress, 0%);
+  background: currentColor;
+  transition: width 0.3s ease;
+}
+.wat-control[data-phase] .wat-toggle { opacity: 1; font-variant-numeric: tabular-nums; }
+.wat-status { font-size: 12px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+@keyframes wat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .wat-control[data-phase] .wat-toggle::before { animation: none; }
+}
+.wat-warn { opacity: 1 !important; color: #b06000; }
+@media (prefers-color-scheme: dark) { .wat-warn { color: #f9ab00; } }
+.wat-panel .wat-grid + .wat-grid { margin-top: -2px; }

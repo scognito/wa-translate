@@ -1,0 +1,53 @@
+{
+  "manifest_version": 2,
+  "name": "WA Translate",
+  "version": "0.0.0",
+  "description": "Translates selected WhatsApp Web chats, on-device with Bergamot (default) or with Google Translate.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "wa-translate@piero.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"],
+        "optional": ["personalCommunications"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png"
+  },
+  "permissions": [
+    "storage",
+    "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*"
+  ],
+  "optional_permissions": ["https://translate.googleapis.com/*"],
+  "background": {
+    "page": "background.html",
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content/compat.js", "content/selectors.js", "content/dom.js", "content/content.js"],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-translation": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "Toggle translation for the open chat"
+    }
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+}

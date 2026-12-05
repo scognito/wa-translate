@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "WA Translate",
+  "version": "0.0.0",
+  "description": "Translates selected WhatsApp Web chats, on-device with Bergamot (default) or with Google Translate.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage", "offscreen"],
+  "host_permissions": [
+    "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*"
+  ],
+  "optional_host_permissions": ["https://translate.googleapis.com/*"],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content/compat.js", "content/selectors.js", "content/dom.js", "content/content.js"],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-translation": {
+      "suggested_key": { "default": "Alt+Shift+T" },
+      "description": "Toggle translation for the open chat"
+    }
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

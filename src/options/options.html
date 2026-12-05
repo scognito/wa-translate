@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>WA Translate settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <h1>WA Translate</h1>
+
+    <section>
+      <h2>Default engine for new chats</h2>
+      <p class="hint">You can change the engine for each chat with ▾ next to the translate button in WhatsApp.</p>
+      <label class="row"><input type="radio" name="engine" value="bergamot"> <span><strong>On-device (Bergamot)</strong>: messages never leave this computer. Language models are downloaded once from Mozilla.</span></label>
+      <label class="row"><input type="radio" name="engine" value="google"> <span><strong>Google Translate</strong>: messages are sent to Google. Must be allowed below.</span></label>
+    </section>
+
+    <section>
+      <h2>Google Translate</h2>
+      <p class="warning" role="note">
+        For chats that use Google Translate, the text of incoming messages, including other people's messages,
+        is sent to Google. Use it only where that is acceptable to you and the people in the chat.
+      </p>
+      <p class="hint">
+        This uses Google Translate's free web service, with no account or key. It is not an official API:
+        Google may limit or change it at any time, and then Google translation stops working until the extension is updated.
+        The on-device engine is not affected.
+      </p>
+      <div class="buttons">
+        <button id="allow" type="button" class="primary">Allow Google Translate</button>
+        <button id="revoke" type="button">Disallow</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="../content/compat.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

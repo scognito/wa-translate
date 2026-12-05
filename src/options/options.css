@@ -1,0 +1,19 @@
+:root { color-scheme: light dark; }
+body { font: 14px/1.5 system-ui, -apple-system, sans-serif; margin: 0; padding: 24px; }
+main { max-width: 640px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 0 0 16px; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+section { padding: 16px 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+.row { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
+.row input { margin-top: 4px; }
+.hint { font-size: 13px; opacity: 0.8; }
+.warning { padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, #f9ab00 18%, transparent); }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: transparent; color: inherit; cursor: pointer; }
+button.primary { background: #00a884; border-color: #00a884; color: #fff; }
+.buttons { display: flex; gap: 8px; }
+.status { min-height: 1.5em; font-weight: 600; }
+.status[data-kind="ok"] { color: #00a884; }
+.status[data-kind="warn"] { color: #b06000; }
+.status[data-kind="error"] { color: #d93025; }
+code { font-size: 12px; }
+button[hidden] { display: none; }
