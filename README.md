@@ -3,7 +3,7 @@
 Browser extension for **Firefox** and **Chrome** that translates the WhatsApp Web chats you choose.
 
 - **On-device by default:** translation runs on your computer with [Bergamot](https://github.com/browsermt/bergamot-translator), the engine behind Firefox Translations, using Mozilla's models. Message text never leaves the browser.
-- **Optional Google Translate engine**, per chat.
+- **Optional engines per chat:** Chrome's built-in AI (on-device, Chrome only) or Google Translate.
 - **Per chat settings:** turn translation on/off, source language (auto-detect or fixed), target language and engine.
 - **Language detection:** messages already in your language are left as they are.
 - **Links and @mentions are preserved.** Hover over a translated message to see the original.
@@ -46,7 +46,8 @@ npm run watch        # rebuilds dist/ on every change
 - In a chat, click the header control (**Auto→IT**) or press **Alt+Shift+T** (Option+Shift+T on macOS) to translate that chat.
 - **▾** opens the chat's settings:
   - **From:** *Auto-detect*, or a fixed language.
-  - **To:** defaults to the browser language.
+  - **To:** defaults to the browser language. The last target you choose becomes the default for new chats.
+  - New chats always start with **From: Auto-detect**. A fixed source language applies only to the chat where you set it.
   - **Engine:** on-device or Google.
 - While a model downloads, the control shows `↓ 42%`. While it loads or translates, it shows a spinner.
 
@@ -54,8 +55,15 @@ npm run watch        # rebuilds dist/ on every change
 
 | Engine | Where translation happens | Setup |
 |---|---|---|
-| **On-device (Bergamot)**, the default | On this computer | None. Each language model (~37 MB) downloads once from Mozilla and is cached |
+| **On-device (Bergamot)**, the default in Firefox | On this computer | None. Each language model (~37 MB) downloads once from Mozilla and is cached |
+| **Chrome built-in AI** (Chrome 138+ desktop only), the default in Chrome | On this computer, with Chrome's [Translator API](https://developer.chrome.com/docs/ai/translator-api) | None. Chrome downloads a language pack per pair; the first time, the button turns amber: click it once to allow the download |
 | **Google Translate** | Google's servers; message text is sent to Google | Settings page → **Allow Google Translate** |
+
+The Chrome built-in AI engine runs in the content script, because Chrome offers the Translator API only in page contexts, not in workers or the service worker.
+- It supports 39 languages; Chrome has no API to list the supported pairs yet.
+- Links and mentions use the same markers as the Google engine.
+- It only appears in the ▾ panel when the browser provides the API, so never in Firefox.
+- Where available, it is the default engine for chats without their own choice. You can change the default on the settings page.
 
 The Google engine uses Google Translate's free web endpoint (`translate.googleapis.com/translate_a/single`), with no key.
 - It is **not an official API and is outside Google's terms of service**. Google can rate-limit or change it at any time.
@@ -74,7 +82,8 @@ src/                     shared by both browsers
   background/core.js     detection, engine routing, Google, status, messages
   engine/bergamot.js     on-device engine: Bergamot worker, memory limits, cache
   lib/                   decide (skip/translate), registry (Mozilla models),
-                         google (free endpoint client), status, step
+                         google (free endpoint client), markers (links/mentions
+                         for plain-text engines), status, step
   options/               settings page: default engine, Google permission
 platform/
   firefox/               MV2 manifest, background page (runs the engine)

@@ -17,3 +17,4 @@ button.primary { background: #00a884; border-color: #00a884; color: #fff; }
 .status[data-kind="error"] { color: #d93025; }
 code { font-size: 12px; }
 button[hidden] { display: none; }
+.row[hidden] { display: none; }

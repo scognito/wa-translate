@@ -1,7 +1,7 @@
 // Runs the real content scripts against a mock WhatsApp page in jsdom, with a
 // fake `browser` API. The fake background "translates" by prefixing "[IT] "
 // to each line (keeping placeholders) and skips text containing "Ciao".
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -10,9 +10,18 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = 'title:Vrienden NL';
 
-function setup(initialStore = {}, { translateDelay = 0, statusSeq = [] } = {}) {
+// Test pages keep timers (e.g. the 2-minute retry pause): close them at the end.
+const windows = [];
+after(() => windows.forEach((w) => w.close()));
+
+function setup(initialStore = {}, { translateDelay = 0, statusSeq = [], chromeAI = null } = {}) {
   const dom = new JSDOM(read('./mock-whatsapp.html'), { runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
+  windows.push(window);
+  if (chromeAI) {
+    window.Translator = chromeAI.Translator;
+    Object.defineProperty(window.navigator, 'userActivation', { value: chromeAI.activation, configurable: true });
+  }
   const store = structuredClone(initialStore);
   const sent = [];
   const listeners = { storage: [], message: [] };
@@ -38,6 +47,9 @@ function setup(initialStore = {}, { translateDelay = 0, statusSeq = [] } = {}) {
             : { ok: false, setup: true, error: 'Google Translate is not allowed yet: click "Allow Google Translate" in the extension settings.' };
         }
         if (msg.type === 'languages') return { ok: true, sources: ['en', 'nl', 'de'], targets: ['en', 'it', 'de'], uiLanguage: 'it', defaultTo: 'it' };
+        if (msg.type === 'decide') {
+          return { ok: true, decisions: msg.items.map((it) => (/Ciao|Come/.test(it.text) ? { translate: false, reason: 'already-target', lang: 'it' } : { translate: true, lang: 'nl' })) };
+        }
         if (msg.type === 'status') return { ok: true, ...(statusSeq.length > 1 ? statusSeq.shift() : statusSeq[0] || { phase: 'idle' }) };
         if (msg.type === 'translate') {
           if (msg.engine === 'google' && !store.google?.allowed) return { ok: false, setup: true, error: 'Google Translate is not allowed yet: click "Allow Google Translate" in the extension settings.' };
@@ -54,7 +66,7 @@ function setup(initialStore = {}, { translateDelay = 0, statusSeq = [] } = {}) {
       onMessage: { addListener: (l) => listeners.message.push(l) },
     },
   };
-  for (const f of ['selectors.js', 'dom.js', 'content.js']) window.eval(read(`../src/content/${f}`));
+  for (const f of ['content/selectors.js', 'content/dom.js', 'lib/markers.js', 'content/content.js']) window.eval(read(`../src/${f}`));
   return { window, doc: window.document, store, sent, listeners };
 }
 
@@ -182,7 +194,7 @@ test('settings panel: change source and target per chat, saved as defaults too',
 
   assert.equal(store.chats[KEY].from, 'nl');
   assert.equal(store.chats[KEY].to, 'de');
-  assert.deepEqual({ ...store.defaults }, { from: 'nl', to: 'de' });
+  assert.deepEqual({ ...store.defaults }, { to: 'de' }, 'source language is per chat only; target becomes the default');
   assert.equal(doc.querySelector('.wat-toggle').textContent, 'NL→DE');
   const last = sent.filter((m) => m.type === 'translate').at(-1);
   assert.equal(last.from, 'nl');
@@ -312,8 +324,170 @@ test('engine dropdown: Google not allowed shows setup; once allowed translates w
   await sleep(700);
   assert.ok(translations(doc).length > 0);
   assert.ok(translations(doc).every((t) => t.startsWith('[G]')), translations(doc).join(' | '));
-  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT · G');
+  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
   const last = sent.filter((m) => m.type === 'translate').at(-1);
   assert.equal(last.engine, 'google');
   assert.equal(store.defaults?.engine, undefined, 'switching one chat does not change the default');
+});
+
+// ---------- Chrome built-in AI ----------
+function fakeChromeAI({ availability = 'available', keepMarkers = true } = {}) {
+  const ai = { created: [], activation: { isActive: false } };
+  ai.Translator = {
+    availability: async () => availability,
+    create: async (opts) => {
+      ai.created.push(`${opts.sourceLanguage}>${opts.targetLanguage}`);
+      if (availability !== 'available') {
+        const listeners = [];
+        opts.monitor?.({ addEventListener: (_t, l) => listeners.push(l) });
+        for (const loaded of [0.25, 0.5, 1]) { await sleep(20); listeners.forEach((l) => l({ loaded })); }
+        availability = 'available';
+      }
+      return { translate: async (t) => `[AI] ${keepMarkers ? t : t.replace(/<[^>]+>/g, '')}` };
+    },
+  };
+  return ai;
+}
+
+test('Chrome built-in AI is not offered where the browser lacks it (Firefox)', async () => {
+  const { doc } = setup({ chats: { [KEY]: { title: 'x', enabled: false, from: 'auto', to: null } } });
+  await sleep(300);
+  doc.querySelector('.wat-menu').click();
+  await sleep(100);
+  const values = [...doc.querySelector('#wat-engine').options].map((o) => o.value);
+  assert.deepEqual(values, ['bergamot', 'google']);
+});
+
+test('Chrome built-in AI: translates in the page, keeps links and mentions, skips the target language', async () => {
+  const ai = fakeChromeAI();
+  const { doc, sent } = setup({ chats: { [KEY]: { title: 'x', enabled: true, engine: 'chrome', from: 'auto', to: null } } }, { chromeAI: ai });
+  await sleep(700);
+  const tr = translations(doc);
+  assert.equal(tr.length, 5);
+  assert.ok(tr.every((t) => t.startsWith('[AI]')), tr.join(' | '));
+  assert.ok(tr.includes('[AI] Hoe gaat het?\n[AI] Tot straks'), 'line by line');
+  const last = [...doc.querySelectorAll('.wat-translation')].at(-1);
+  assert.equal(last.querySelector('a').getAttribute('href'), 'https://www.haarlem.nl/afval');
+  assert.equal(last.querySelector('.mention').textContent, '@Bakker');
+  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
+  assert.deepEqual(ai.created, ['nl>it'], 'one translator per language pair');
+  assert.ok(!sent.some((m) => m.type === 'translate'), 'nothing translated in the background');
+  assert.ok(sent.some((m) => m.type === 'decide'));
+});
+
+test('Chrome built-in AI: links survive even when the engine drops the markers', async () => {
+  const ai = fakeChromeAI({ keepMarkers: false });
+  const { doc } = setup({ chats: { [KEY]: { title: 'x', enabled: true, engine: 'chrome', from: 'auto', to: null } } }, { chromeAI: ai });
+  await sleep(700);
+  const last = [...doc.querySelectorAll('.wat-translation')].at(-1);
+  assert.equal(last.querySelector('a')?.getAttribute('href'), 'https://www.haarlem.nl/afval');
+  assert.equal(last.querySelector('.mention')?.textContent, '@Bakker');
+});
+
+test('Chrome built-in AI: language pack needs a click, then shows download progress and translates', async () => {
+  const ai = fakeChromeAI({ availability: 'downloadable' });
+  const { doc } = setup({ chats: { [KEY]: { title: 'x', enabled: true, engine: 'chrome', from: 'auto', to: null } } }, { chromeAI: ai });
+  await sleep(500);
+  const ctl = doc.querySelector('.wat-control');
+  assert.equal(ctl.dataset.state, 'action');
+  assert.match(ctl.querySelector('.wat-toggle').title, /Click the button/);
+  assert.equal(translations(doc).length, 0);
+  assert.equal(ai.created.length, 0, 'no download without a click');
+
+  ai.activation.isActive = true; // the user clicks
+  ctl.querySelector('.wat-toggle').click();
+  await sleep(30);
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) { seen.add(ctl.querySelector('.wat-toggle').textContent); await sleep(10); }
+  assert.ok([...seen].some((t) => /^↓ \d+%$/.test(t)), [...seen].join(' | '));
+  await sleep(500);
+  assert.equal(translations(doc).length, 5);
+  assert.notEqual(ctl.dataset.state, 'action');
+  assert.equal(doc.querySelector('.wat-toggle').getAttribute('aria-pressed'), 'true', 'the click did not turn translation off');
+});
+
+test('WAT_DEBUG.last reports states without message text', async () => {
+  const { window } = setup({ chats: { [KEY]: { title: 'x', enabled: true, from: 'auto', to: null } } });
+  await sleep(600);
+  const d = window.WAT_DEBUG.last(2);
+  assert.equal(d.messages.length, 2);
+  assert.equal(d.messages[0].result, 'translated (nl)', JSON.stringify(d));
+  assert.equal(d.messages[0].translationShown, true);
+  assert.equal(d.messages[0].links, 2);
+  assert.equal(d.messages[1].letters, 0, 'emoji-only message: nothing to translate');
+  assert.ok(!JSON.stringify(d).includes('Bakker'), 'no message text');
+});
+
+test('default engine: Chrome built-in AI where available; a chat\'s own choice still wins', async () => {
+  const ai = fakeChromeAI();
+  const { doc } = setup({ chats: { [KEY]: { title: 'x', enabled: true, from: 'auto', to: null } } }, { chromeAI: ai });
+  await sleep(700);
+  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
+  assert.ok(translations(doc).every((t) => t.startsWith('[AI]')));
+
+  const ai2 = fakeChromeAI();
+  const b = setup({ chats: { [KEY]: { title: 'x', enabled: true, engine: 'bergamot', from: 'auto', to: null } } }, { chromeAI: ai2 });
+  await sleep(700);
+  assert.equal(b.doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
+  assert.equal(ai2.created.length, 0);
+});
+
+test('a Chrome engine setting falls back to on-device Bergamot where the API is missing', async () => {
+  const { doc } = setup({ chats: { [KEY]: { title: 'x', enabled: true, from: 'auto', to: null } }, defaults: { engine: 'chrome' } });
+  await sleep(700);
+  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
+  assert.ok(translations(doc).every((t) => t.startsWith('[IT]')));
+});
+
+test('new chats start with Auto-detect; an old saved source default is cleared', async () => {
+  const { doc, store } = setup({ defaults: { from: 'nl', to: 'it', engine: 'bergamot' }, chats: {} });
+  await sleep(300);
+  assert.equal(doc.querySelector('.wat-toggle').textContent, 'Auto→IT');
+  assert.deepEqual({ ...store.defaults }, { to: 'it', engine: 'bergamot' });
+});
+
+test('settings panel links to the extension settings page', async () => {
+  const { doc, sent } = setup();
+  await sleep(300);
+  doc.querySelector('.wat-menu').click();
+  await sleep(100);
+  doc.querySelector('.wat-panel .wat-settings').click();
+  await sleep(50);
+  assert.ok(sent.some((m) => m.type === 'openOptions'));
+});
+
+test('an error in one chat does not show up in another chat', async () => {
+  // Chat A uses Google, which is not allowed: its button turns red.
+  const { doc, window } = setup({ chats: { [KEY]: { title: 'Vrienden NL', enabled: true, engine: 'google', from: 'auto', to: null } } });
+  await sleep(600);
+  assert.equal(doc.querySelector('.wat-control').dataset.state, 'error');
+  // Switch to chat B (WhatsApp swaps the header title), translation off there.
+  doc.querySelector('header [data-testid="conversation-info-header-chat-title"]').textContent = 'Andere chat';
+  await sleep(400);
+  assert.equal(window.WAT_TEST.currentKey(), 'title:Andere chat');
+  assert.equal(doc.querySelector('.wat-control').dataset.state, 'idle');
+  assert.doesNotMatch(doc.querySelector('.wat-toggle').title, /error/i);
+  // Back to chat A: its error is still shown there.
+  doc.querySelector('header [data-testid="conversation-info-header-chat-title"]').textContent = 'Vrienden NL';
+  await sleep(400);
+  assert.equal(doc.querySelector('.wat-control').dataset.state, 'error');
+});
+
+test('after an error, automatic retries pause; changing a setting retries at once', async () => {
+  const { doc, sent, store } = setup({ chats: { [KEY]: { title: 'x', enabled: true, engine: 'google', from: 'auto', to: null } } });
+  await sleep(600);
+  assert.equal(doc.querySelector('.wat-control').dataset.state, 'error');
+  const before = sent.filter((m) => m.type === 'translate').length;
+  // Page changes (e.g. new messages) do not retry during the pause.
+  for (let i = 0; i < 5; i++) {
+    doc.querySelector('[data-testid="conversation-panel-messages"]').appendChild(doc.createElement('div'));
+    await sleep(200);
+  }
+  assert.equal(sent.filter((m) => m.type === 'translate').length, before, 'no retries during the pause');
+  assert.match(doc.querySelector('.wat-toggle').title, /Retrying automatically/);
+  // The user switches the chat to on-device: it translates right away.
+  await doc.defaultView.browser.storage.local.set({ chats: { [KEY]: { ...store.chats[KEY], engine: 'bergamot' } } });
+  await sleep(700);
+  assert.notEqual(doc.querySelector('.wat-control').dataset.state, 'error');
+  assert.ok(translations(doc).length > 0);
 });

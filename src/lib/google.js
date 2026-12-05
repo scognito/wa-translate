@@ -11,51 +11,10 @@ const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 /** Error carrying a short, user-facing reason. */
 export class GoogleError extends Error {}
 
-const unescapeHtml = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const escapeHtml = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+import './markers.js';
 
-const PLACEHOLDER = /<a data-w="(\d+)">(.*?)<\/a>/g;
-// Google may add spaces inside tags or change case.
-const MARKER = /<\s*a\s+i\s*=\s*"?(\d+)"?\s*>(.*?)<\s*\/\s*a\s*>/gi;
-
-/**
- * Our line HTML -> plain text for Google, with links/mentions as <a i=N>…</a>.
- * Returns { text, parts } where parts are the plain pieces between markers.
- */
-export function toMarked(lineHtml) {
-  const parts = [];
-  const atoms = [];
-  let last = 0;
-  let text = '';
-  for (const m of lineHtml.matchAll(PLACEHOLDER)) {
-    const before = unescapeHtml(lineHtml.slice(last, m.index));
-    parts.push(before);
-    atoms.push({ i: m[1], inner: m[2] });
-    text += `${before}<a i=${m[1]}>${unescapeHtml(m[2])}</a>`;
-    last = m.index + m[0].length;
-  }
-  const tail = unescapeHtml(lineHtml.slice(last));
-  parts.push(tail);
-  return { text: text + tail, parts, atoms };
-}
-
-/** Google's text with markers -> our line HTML, or null if markers were lost. */
-export function fromMarked(text, atoms) {
-  const found = new Set();
-  let html = '';
-  let last = 0;
-  for (const m of text.matchAll(MARKER)) {
-    html += escapeHtml(text.slice(last, m.index));
-    const atom = atoms.find((a) => a.i === m[1]);
-    if (atom && !found.has(atom.i)) {
-      found.add(atom.i);
-      html += `<a data-w="${atom.i}">${atom.inner}</a>`;
-    }
-    last = m.index + m[0].length;
-  }
-  html += escapeHtml(text.slice(last));
-  return found.size === atoms.length ? html : null;
-}
+const { toMarked, fromMarked, fromPieces } = globalThis.WAT_MARKERS;
+export { toMarked, fromMarked };
 
 /** One request: plain text (may contain newlines). Returns { text, detected }. */
 async function requestTranslation(text, from, to, fetchImpl) {
@@ -69,9 +28,11 @@ async function requestTranslation(text, from, to, fetchImpl) {
       body: new URLSearchParams({ q: text }).toString(),
     });
   } catch (e) {
-    throw new GoogleError(`Cannot reach Google Translate (${e?.message || e}). Check the connection and that Google Translate is allowed in the extension settings.`);
+    // Google answers suspected automated traffic with a redirect to its
+    // "unusual traffic" page, which the browser reports as a network error.
+    throw new GoogleError(`Google Translate did not answer (${e?.message || e}). Google may be temporarily blocking its free service after many requests: try again later, or switch this chat to an on-device engine. Also check the connection.`);
   }
-  if (res.status === 429) throw new GoogleError('Google Translate is rate-limiting requests. Wait a few minutes, or switch this chat to the on-device engine.');
+  if (res.status === 429) throw new GoogleError('Google Translate is rate-limiting requests. Wait a few minutes, or switch this chat to an on-device engine.');
   if (!res.ok) throw new GoogleError(`Google Translate refused the request (HTTP ${res.status}). The free endpoint may have changed; the on-device engine still works.`);
   let data;
   try { data = await res.json(); } catch { throw new GoogleError('Unexpected response from Google Translate.'); }
@@ -98,12 +59,7 @@ export async function translateMessage(lines, from, to, fetchImpl = fetch) {
     const pieces = await Promise.all(m.parts.map((p) => (/\p{L}/u.test(p)
       ? requestTranslation(p, src, to, fetchImpl).then((r) => r.text)
       : Promise.resolve(p))));
-    let html = '';
-    pieces.forEach((p, k) => {
-      html += escapeHtml(p);
-      const atom = m.atoms[k];
-      if (atom) html += `${/\s$/.test(p) || !p ? '' : ' '}<a data-w="${atom.i}">${atom.inner}</a>${/^\s/.test(m.parts[k + 1] || ' ') ? '' : ' '}`;
-    });
+    const html = fromPieces(m, pieces);
     result.push(html);
   }
   return { lines: result, detected };

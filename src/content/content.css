@@ -107,3 +107,17 @@
 .wat-warn { opacity: 1 !important; color: #b06000; }
 @media (prefers-color-scheme: dark) { .wat-warn { color: #f9ab00; } }
 .wat-panel .wat-grid + .wat-grid { margin-top: -2px; }
+/* Chrome built-in AI needs a click to download a language pack. */
+.wat-control[data-state="action"] { background: #f9ab00; border-color: #f9ab00; color: #1f1f1f; }
+
+.wat-settings {
+  display: block;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #008069;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.wat-settings:hover { color: #00a884; }
+@media (prefers-color-scheme: dark) { .wat-settings { color: #00a884; } .wat-settings:hover { color: #25d366; } }

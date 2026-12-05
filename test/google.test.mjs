@@ -53,7 +53,7 @@ test('translateMessage: markers kept -> links in place; markers lost -> fallback
 test('errors are user friendly', async () => {
   await assert.rejects(translateMessage(['x'], null, 'it', fakeFetch((q) => q, { status: 429 })), /rate-limiting/);
   await assert.rejects(translateMessage(['x'], null, 'it', fakeFetch((q) => q, { status: 403 })), /refused/);
-  await assert.rejects(translateMessage(['x'], null, 'it', async () => { throw new TypeError('NetworkError'); }), (e) => e instanceof GoogleError && /Cannot reach/.test(e.message));
+  await assert.rejects(translateMessage(['x'], null, 'it', async () => { throw new TypeError('NetworkError'); }), (e) => e instanceof GoogleError && /did not answer/.test(e.message));
   await assert.rejects(translateMessage(['x'], null, 'it', async () => ({ ok: true, status: 200, json: async () => ({ nope: 1 }) })), /Unexpected response/);
 });
 

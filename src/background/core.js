@@ -12,7 +12,7 @@ import { log, step } from '../lib/step.js';
 const primary = (code) => String(code || '').toLowerCase().split(/[-_]/)[0];
 const CACHE_MAX = 3000;
 const GOOGLE_PARALLEL = 3; // gentle on the free endpoint
-const HANDLED = new Set(['translate', 'status', 'languages', 'openOptions']);
+const HANDLED = new Set(['translate', 'decide', 'status', 'languages', 'openOptions']);
 
 export function startBackground({ api, engine }) {
   const hints = new ChatHints();
@@ -22,7 +22,7 @@ export function startBackground({ api, engine }) {
   async function detect(text) {
     if (!/\p{L}{2}/u.test(text)) return { reliable: false, lang: null };
     try {
-      return normaliseDetection(await api.i18n.detectLanguage(text), primary);
+      return normaliseDetection(await api.i18n.detectLanguage(text), primary, text);
     } catch {
       return { reliable: false, lang: null };
     }
@@ -110,8 +110,19 @@ export function startBackground({ api, engine }) {
     }));
   }
 
+  /** Detection + decision only, for engines that run in the page (Chrome AI). */
+  async function handleDecide({ items, from, to, chatKey }) {
+    const detected = await Promise.all(items.map((it) => detect(it.text)));
+    detected.forEach((d) => d.reliable && hints.add(chatKey, d.lang));
+    const hint = hints.get(chatKey);
+    return items.map((_, i) => decide(detected[i], { from, to, hint }));
+  }
+
   // ---------- messages ----------
   async function handle(msg) {
+    if (msg?.type === 'decide' && Array.isArray(msg.items)) {
+      return { ok: true, decisions: await handleDecide(msg) };
+    }
     if (msg?.type === 'translate' && Array.isArray(msg.items)) {
       log(`translate request: ${msg.items.length} message(s), ${msg.from} -> ${msg.to} (${msg.engine || 'bergamot'})`);
       pendingMessages += msg.items.length;

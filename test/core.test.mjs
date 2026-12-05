@@ -95,3 +95,13 @@ test('keyboard shortcut toggles translation in the active tab', async () => {
   await api.command('toggle-translation');
   assert.deepEqual(api.sentToTab, [7, { type: 'toggle' }]);
 });
+
+test('decide: detection and skip decisions only, for engines running in the page', async () => {
+  const api = fakeApi();
+  const engine = fakeEngine();
+  startBackground({ api, engine });
+  const r = await api.send({ type: 'decide', chatKey: 'c', from: 'auto', to: 'it', items });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.decisions.map((d) => (d.translate ? `translate:${d.lang}` : `skip:${d.reason}`)), ['translate:nl', 'skip:already-target', 'translate:nl']);
+  assert.equal(engine.calls.length, 0, 'the background engine is not used');
+});

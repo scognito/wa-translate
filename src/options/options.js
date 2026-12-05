@@ -20,7 +20,12 @@ const notify = (allowed) => browser.storage.local.set({ google: { allowed, chang
 
 async function load() {
   const { defaults = {} } = await browser.storage.local.get('defaults');
-  document.querySelector(`input[name="engine"][value="${defaults.engine || 'bergamot'}"]`).checked = true;
+  // Chrome's built-in AI (Translator API) exists only in Chrome 138+ desktop.
+  const chromeAI = typeof globalThis.Translator?.create === 'function';
+  $('chrome-engine').hidden = !chromeAI;
+  const fallback = chromeAI ? 'chrome' : 'bergamot';
+  const engine = defaults.engine === 'chrome' && !chromeAI ? 'bergamot' : defaults.engine || fallback;
+  document.querySelector(`input[name="engine"][value="${engine}"]`).checked = true;
   await refresh();
 }
 

@@ -8,8 +8,12 @@
       "id": "wa-translate@piero.local",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["none"],
-        "optional": ["personalCommunications"]
+        "required": [
+          "none"
+        ],
+        "optional": [
+          "personalCommunications"
+        ]
       }
     },
     "gecko_android": {
@@ -26,22 +30,36 @@
     "storage",
     "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/*"
   ],
-  "optional_permissions": ["https://translate.googleapis.com/*"],
+  "optional_permissions": [
+    "https://translate.googleapis.com/*"
+  ],
   "background": {
     "page": "background.html",
     "persistent": true
   },
   "content_scripts": [
     {
-      "matches": ["https://web.whatsapp.com/*"],
-      "js": ["content/compat.js", "content/selectors.js", "content/dom.js", "content/content.js"],
-      "css": ["content/content.css"],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "content/compat.js",
+        "content/selectors.js",
+        "content/dom.js",
+        "lib/markers.js",
+        "content/content.js"
+      ],
+      "css": [
+        "content/content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
   "commands": {
     "toggle-translation": {
-      "suggested_key": { "default": "Alt+Shift+T" },
+      "suggested_key": {
+        "default": "Alt+Shift+T"
+      },
       "description": "Toggle translation for the open chat"
     }
   },

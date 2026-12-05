@@ -14,7 +14,8 @@ const TARGETS = ['firefox', 'chrome'];
 const args = process.argv.slice(2);
 const targets = args.filter((a) => TARGETS.includes(a));
 const selected = targets.length ? targets : TARGETS;
-const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+// Read on every build, so `npm run watch` picks up version bumps.
+const readVersion = () => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 
 const BERGAMOT = join(root, 'node_modules', '@browsermt', 'bergamot-translator');
 const BERGAMOT_FILES = [
@@ -25,6 +26,7 @@ const BERGAMOT_FILES = [
 ];
 
 function build(target) {
+  const version = readVersion();
   const out = join(root, 'dist', target);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -58,5 +60,6 @@ if (args.includes('--watch')) {
     if (file) console.log(`changed: ${file}`);
   };
   for (const dir of ['src', 'platform']) watch(join(root, dir), { recursive: true }, (_e, f) => rebuild(f));
-  console.log('watching src/ and platform/ for changes…');
+  watch(join(root, 'package.json'), () => rebuild('package.json'));
+  console.log('watching src/, platform/ and package.json for changes…');
 }

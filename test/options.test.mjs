@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom';
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function setup({ allowed = false, grant = true, chrome = false } = {}) {
+function setup({ allowed = false, grant = true, chrome = false, chromeAI = false } = {}) {
   const dom = new JSDOM(read('../src/options/options.html').replace(/<script[^>]*><\/script>/g, ''), { runScripts: 'outside-only' });
   const { window } = dom;
   const store = {};
@@ -21,6 +21,7 @@ function setup({ allowed = false, grant = true, chrome = false } = {}) {
       remove: async (p) => { calls.push(['remove', p]); perm = false; return true; },
     },
   };
+  if (chromeAI) window.Translator = { create: async () => ({}), availability: async () => 'available' };
   window.eval(read('../src/options/options.js'));
   return { window, doc: window.document, store, calls };
 }
@@ -69,4 +70,16 @@ test('Chrome: asks only for the Google origin (no data-collection permission the
   doc.getElementById('allow').click();
   await sleep(50);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), ['request', { origins: ['https://translate.googleapis.com/*'] }]);
+});
+
+test('default engine on the settings page: Chrome built-in AI shown and preselected only where available', async () => {
+  const c = setup({ chrome: true, chromeAI: true });
+  await sleep(50);
+  assert.equal(c.doc.getElementById('chrome-engine').hidden, false);
+  assert.equal(c.doc.querySelector('input[name="engine"]:checked').value, 'chrome');
+
+  const f = setup();
+  await sleep(50);
+  assert.equal(f.doc.getElementById('chrome-engine').hidden, true);
+  assert.equal(f.doc.querySelector('input[name="engine"]:checked').value, 'bergamot');
 });
