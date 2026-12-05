@@ -6,12 +6,11 @@
 //   engine: { translate(from, to, html), canTranslate(from, to), languages(), status() }
 //           methods may be sync or async (in Chrome they run in another page)
 import { ChatHints, decide, normaliseDetection } from '../lib/decide.js';
-import { GOOGLE_LANGUAGES, GOOGLE_ORIGIN, GoogleError, translateMessage } from '../lib/google.js';
+import { GOOGLE_LANGUAGES, GOOGLE_ORIGIN, GoogleError, translateMessage, translateMessages } from '../lib/google.js';
 import { log, step } from '../lib/step.js';
 
 const primary = (code) => String(code || '').toLowerCase().split(/[-_]/)[0];
 const CACHE_MAX = 3000;
-const GOOGLE_PARALLEL = 3; // gentle on the free endpoint
 const HANDLED = new Set(['translate', 'decide', 'status', 'languages', 'openOptions']);
 
 export function startBackground({ api, engine }) {
@@ -44,43 +43,53 @@ export function startBackground({ api, engine }) {
 
   const googleCache = new Map(); // "g:from>to|lines" -> { lines, detected }
 
-  async function translateWithGoogle(items, decisions, detected, { from, to }) {
+  async function translateWithGoogle(items, decisions, { from, to }) {
     const ready = await googleReady();
     if (!ready.ok) throw new GoogleError(ready.error);
     const toPrimary = primary(to);
     const results = new Array(items.length);
-    const jobs = [];
+    const byLang = new Map(); // known source language -> jobs, sent in batches
+    const unknown = []; // language unknown: one request each, Google detects
     items.forEach((it, i) => {
-      const d = detected[i];
-      // Auto: Google detects the language itself, so only skip messages we are
-      // sure are already in the target language. Fixed source: as on-device.
-      if (from === 'auto') {
-        if (d.reliable && primary(d.lang) === toPrimary) { results[i] = { lines: null, lang: d.lang, reason: 'already-target' }; return; }
-      } else if (!decisions[i].translate) {
-        results[i] = { lines: null, lang: decisions[i].lang, reason: decisions[i].reason };
-        return;
+      const d = decisions[i];
+      const job = { i, lines: it.lines };
+      if (d.translate) {
+        job.lang = d.lang;
+        job.key = `g:${d.lang}>${to}|${it.lines.join('\n')}`;
+        if (!byLang.has(d.lang)) byLang.set(d.lang, []);
+        byLang.get(d.lang).push(job);
+      } else if (from === 'auto' && d.reason === 'undetected') {
+        job.key = `g:auto>${to}|${it.lines.join('\n')}`;
+        unknown.push(job);
+      } else {
+        results[i] = { lines: null, lang: d.lang, reason: d.reason };
       }
-      jobs.push({ i, key: `g:${from}>${to}|${it.lines.join('\n')}`, lines: it.lines });
     });
 
-    const queue = jobs.filter((j) => !googleCache.has(j.key));
-    if (queue.length) log(`google: translating ${queue.length} message(s)`);
-    const worker = async () => {
-      for (let j = queue.shift(); j; j = queue.shift()) {
-        if (googleCache.has(j.key)) continue;
-        googleCache.set(j.key, await translateMessage(j.lines, from === 'auto' ? null : from, to));
-        while (googleCache.size > CACHE_MAX) googleCache.delete(googleCache.keys().next().value);
-      }
+    const missing = (jobs) => jobs.filter((j) => !googleCache.has(j.key));
+    const store = (key, value) => {
+      googleCache.set(key, value);
+      while (googleCache.size > CACHE_MAX) googleCache.delete(googleCache.keys().next().value);
     };
-    await Promise.all(Array.from({ length: Math.min(GOOGLE_PARALLEL, queue.length) }, worker));
 
-    for (const j of jobs) {
+    // One batch per language: a few requests instead of one per message.
+    const groups = [...byLang.entries()].map(([lang, jobs]) => [lang, missing(jobs)]).filter(([, jobs]) => jobs.length);
+    const todoUnknown = missing(unknown);
+    if (groups.length || todoUnknown.length) {
+      log(`google: ${groups.map(([l, j]) => `${j.length}× ${l}`).join(', ')}${todoUnknown.length ? `${groups.length ? ', ' : ''}${todoUnknown.length}× auto` : ''}`);
+    }
+    for (const [lang, jobs] of groups) {
+      const out = await translateMessages(jobs.map((j) => j.lines), lang, to);
+      jobs.forEach((j, k) => store(j.key, out[k]));
+    }
+    for (const j of todoUnknown) store(j.key, await translateMessage(j.lines, null, to));
+
+    for (const j of [...byLang.values()].flat()) results[j.i] = { lines: googleCache.get(j.key).lines, lang: j.lang };
+    for (const j of unknown) {
       const hit = googleCache.get(j.key);
-      const lang = primary(hit.detected || (from === 'auto' ? '' : from)) || null;
+      const lang = primary(hit.detected) || null;
       // Google found the message is already in the target language.
-      results[j.i] = from === 'auto' && lang === toPrimary
-        ? { lines: null, lang, reason: 'already-target' }
-        : { lines: hit.lines, lang };
+      results[j.i] = lang === toPrimary ? { lines: null, lang, reason: 'already-target' } : { lines: hit.lines, lang };
     }
     return results;
   }
@@ -98,7 +107,7 @@ export function startBackground({ api, engine }) {
     const decisions = items.map((_, i) => decide(detected[i], { from, to, hint }));
 
     if (engineName === 'google') {
-      return step('google translate', () => translateWithGoogle(items, decisions, detected, { from, to }));
+      return step('google translate', () => translateWithGoogle(items, decisions, { from, to }));
     }
 
     return Promise.all(items.map(async (it, i) => {

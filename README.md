@@ -67,7 +67,9 @@ The Chrome built-in AI engine runs in the content script, because Chrome offers 
 
 The Google engine uses Google Translate's free web endpoint (`translate.googleapis.com/translate_a/single`), with no key.
 - It is **not an official API and is outside Google's terms of service**. Google can rate-limit or change it at any time.
-- Text is sent in the POST body, never in a URL: one request per message, at most 3 at a time, cached.
+- Text is sent in the POST body, never in a URL. Messages are batched by language, with up to about 4,000 characters per request, and results are cached.
+- If an answer does not line up with its batch, the affected messages are retried one by one.
+- Google may still block the free endpoint after heavy use (an "I'm not a robot" page). The chat then shows an error, pauses retries for 2 minutes, and the on-device engines keep working.
 - Access to `translate.googleapis.com` is an optional permission, requested only when you click **Allow**.
 
 ## Project layout

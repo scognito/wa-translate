@@ -65,6 +65,74 @@ export async function translateMessage(lines, from, to, fetchImpl = fetch) {
   return { lines: result, detected };
 }
 
+// Batches stay well under the endpoint's request size limit.
+const BATCH_CHARS = 4000;
+const BATCH_MESSAGES = 25;
+
+/**
+ * Translates several messages in as few requests as possible. All messages
+ * must be in the same, known source language (`from`), so Google does not have
+ * to guess one language for a mixed batch.
+ *
+ * Each message is a list of lines (our HTML). All lines of a batch are sent as
+ * one newline-separated text and split back by position. If Google's answer
+ * does not line up (different number of lines, or lost link markers), the
+ * affected messages are translated one by one instead.
+ *
+ * Returns [{ lines: [html], detected }] in input order.
+ */
+export async function translateMessages(messages, from, to, fetchImpl = fetch) {
+  const results = new Array(messages.length);
+  const batches = [];
+  let current = [];
+  let chars = 0;
+  messages.forEach((lines, i) => {
+    const size = lines.reduce((n, l) => n + l.length + 1, 0);
+    if (current.length && (chars + size > BATCH_CHARS || current.length >= BATCH_MESSAGES)) {
+      batches.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(i);
+    chars += size;
+  });
+  if (current.length) batches.push(current);
+
+  for (const batch of batches) {
+    if (batch.length === 1) {
+      results[batch[0]] = await translateMessage(messages[batch[0]], from, to, fetchImpl);
+      continue;
+    }
+    // Only lines with letters are sent; blank or emoji-only lines are kept
+    // as they are (they could shift Google's line count).
+    const hasText = (line) => /\p{L}/u.test(line.replace(/<[^>]*>/g, ''));
+    const plan = batch.map((i) => messages[i].map((line) => (hasText(line) ? toMarked(line) : null)));
+    const flat = plan.flat().filter(Boolean);
+    if (!flat.length) {
+      batch.forEach((i) => { results[i] = { lines: [...messages[i]], detected: from }; });
+      continue;
+    }
+    const { text } = await requestTranslation(flat.map((m) => m.text).join('\n'), from, to, fetchImpl);
+    const outLines = text.split('\n');
+    const aligned = outLines.length === flat.length;
+    let k = 0;
+    for (const [b, i] of batch.entries()) {
+      const lines = [];
+      let ok = aligned;
+      plan[b].forEach((m, li) => {
+        if (!m) { lines.push(messages[i][li]); return; }
+        const html = ok ? fromMarked(outLines[k], m.atoms) : null;
+        k++;
+        if (html === null) ok = false;
+        else lines.push(html);
+      });
+      // Misaligned answer or lost markers: this message on its own.
+      results[i] = ok ? { lines, detected: from } : await translateMessage(messages[i], from, to, fetchImpl);
+    }
+  }
+  return results;
+}
+
 // Languages offered by Google Translate (codes as Google uses them).
 export const GOOGLE_LANGUAGES = [
   'af', 'am', 'ar', 'as', 'ay', 'az', 'be', 'bg', 'bho', 'bm', 'bn', 'bs', 'ca', 'ceb', 'ckb', 'co', 'cs', 'cy', 'da', 'de',

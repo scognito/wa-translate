@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromMarked, GOOGLE_LANGUAGES, GoogleError, toMarked, translateMessage } from '../src/lib/google.js';
+import { fromMarked, GOOGLE_LANGUAGES, GoogleError, toMarked, translateMessage, translateMessages } from '../src/lib/google.js';
 
 // Fake endpoint: answers like translate_a/single (segments + detected language).
 function fakeFetch(translate, { status = 200, detected = 'nl' } = {}) {
@@ -59,4 +59,53 @@ test('errors are user friendly', async () => {
 
 test('language list includes common languages', () => {
   for (const l of ['nl', 'it', 'en', 'ja', 'el', 'is', 'zh-CN']) assert.ok(GOOGLE_LANGUAGES.includes(l), l);
+});
+
+// Translates line by line like Google does: "X" -> "IT(X)", keeping markers.
+const lineWise = (q) => q.split('\n').map((l) => (l ? `IT(${l})` : l)).join('\n');
+
+test('batching: many messages, one request, results in order', async () => {
+  const f = fakeFetch(lineWise);
+  const messages = [['Hallo'], ['Hoe gaat het?', 'Tot straks'], ['Zie <a data-w="0">https://x.nl</a> daar'], ['Dank je']];
+  const out = await translateMessages(messages, 'nl', 'it', f);
+  assert.equal(f.calls.length, 1, 'one request for the whole batch');
+  assert.equal(f.calls[0].params.get('sl'), 'nl', 'source language given explicitly');
+  assert.deepEqual(out.map((o) => o.lines), [
+    ['IT(Hallo)'],
+    ['IT(Hoe gaat het?)', 'IT(Tot straks)'],
+    ['IT(Zie <a data-w="0">https://x.nl</a> daar)'],
+    ['IT(Dank je)'],
+  ]);
+});
+
+test('batching: blank and emoji-only lines are kept and not sent', async () => {
+  const f = fakeFetch(lineWise);
+  const out = await translateMessages([['Hallo', '', 'Tot straks'], ['😀👍'], ['Doei']], 'nl', 'it', f);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].q, 'Hallo\nTot straks\nDoei');
+  assert.deepEqual(out.map((o) => o.lines), [['IT(Hallo)', '', 'IT(Tot straks)'], ['😀👍'], ['IT(Doei)']]);
+});
+
+test('batching: misaligned answer -> each message on its own; lost markers -> only that message', async () => {
+  // Google merges two lines: the batch no longer lines up.
+  const merge = fakeFetch((q) => (q.includes('\n') ? q.replace('\n', ' ') : `IT(${q})`));
+  const out = await translateMessages([['Een'], ['Twee'], ['Drie']], 'nl', 'it', merge);
+  assert.deepEqual(out.map((o) => o.lines[0]), ['IT(Een)', 'IT(Twee)', 'IT(Drie)']);
+  assert.equal(merge.calls.length, 4, '1 failed batch + 3 single requests');
+
+  // Markers lost only for the message with a link.
+  const strip = fakeFetch((q) => lineWise(q.includes('\n') ? q.replace(/<[^>]+>/g, '') : q));
+  const out2 = await translateMessages([['Hallo'], ['Zie <a data-w="0">https://x.nl</a> daar']], 'nl', 'it', strip);
+  assert.equal(out2[0].lines[0], 'IT(Hallo)', 'kept from the batch');
+  assert.equal(out2[1].lines[0], 'IT(Zie <a data-w="0">https://x.nl</a> daar)', 'redone on its own');
+  assert.equal(strip.calls.length, 2);
+});
+
+test('batching: large batches are split by size', async () => {
+  const f = fakeFetch(lineWise);
+  const long = 'woord '.repeat(150).trim(); // ~900 chars
+  const out = await translateMessages(Array.from({ length: 10 }, () => [long]), 'nl', 'it', f);
+  assert.equal(out.length, 10);
+  assert.ok(f.calls.length >= 3 && f.calls.length <= 4, `requests: ${f.calls.length}`);
+  assert.ok(f.calls.every((c) => c.q.length <= 4000));
 });

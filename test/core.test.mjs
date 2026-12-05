@@ -105,3 +105,42 @@ test('decide: detection and skip decisions only, for engines running in the page
   assert.deepEqual(r.decisions.map((d) => (d.translate ? `translate:${d.lang}` : `skip:${d.reason}`)), ['translate:nl', 'skip:already-target', 'translate:nl']);
   assert.equal(engine.calls.length, 0, 'the background engine is not used');
 });
+
+test('Google: one batched request per source language instead of one per message', async () => {
+  const api = fakeApi({ googleAllowed: true });
+  startBackground({ api, engine: fakeEngine() });
+  const requests = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const q = new URLSearchParams(init.body).get('q');
+    const sl = new URL(url).searchParams.get('sl');
+    requests.push({ sl, lines: q.split('\n').length });
+    const out = q.split('\n').map((l) => `IT(${l})`).join('\n');
+    return { ok: true, status: 200, json: async () => [[[out, q]], null, sl === 'auto' ? 'nl' : sl] };
+  };
+  try {
+    const many = [
+      { text: 'Goedemorgen allemaal, hoe gaat het?', lines: ['Goedemorgen allemaal, hoe gaat het?'] },
+      { text: 'De container wordt morgen opgehaald', lines: ['De container wordt morgen opgehaald'] },
+      { text: 'Zaterdag is er weer een vergadering', lines: ['Zaterdag is er weer een vergadering', 'Tot dan'] },
+      { text: 'Ciao a tutti, come va', lines: ['Ciao a tutti, come va'] },
+      { text: 'Top!', lines: ['Top!'] },
+    ];
+    const r = await api.send({ type: 'translate', chatKey: 'g', engine: 'google', from: 'auto', to: 'it', items: many });
+    assert.equal(r.ok, true, r.error);
+    assert.deepEqual(r.results.map((x) => x.lines?.[0] ?? `skip:${x.reason}`), [
+      'IT(Goedemorgen allemaal, hoe gaat het?)',
+      'IT(De container wordt morgen opgehaald)',
+      'IT(Zaterdag is er weer een vergadering)',
+      'skip:already-target',
+      'IT(Top!)',
+    ]);
+    assert.deepEqual(r.results[2].lines, ['IT(Zaterdag is er weer een vergadering)', 'IT(Tot dan)']);
+    assert.deepEqual(requests, [{ sl: 'nl', lines: 5 }], 'one request with all Dutch lines (short message uses the chat hint)');
+    // Same messages again: served from the cache, no new request.
+    await api.send({ type: 'translate', chatKey: 'g', engine: 'google', from: 'auto', to: 'it', items: many });
+    assert.equal(requests.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
