@@ -1,6 +1,6 @@
 {
   "name": "wa-translate",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "Browser extension (Firefox and Chrome) that translates chosen WhatsApp Web chats: on-device with Bergamot or Chrome's built-in AI, or with Google Translate.",
   "type": "module",
